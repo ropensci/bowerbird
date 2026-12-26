@@ -414,7 +414,7 @@ rget_do_downloads <- function(downloads, use_url_directory, no_host, cut_dirs, t
                             downloads$was_downloaded[dfi] <- TRUE
                             cat(if (show_progress) "\n", "Uploading to s3 target ... ")##, if (show_progress) "\n")
                             rgs <- target_s3_args[names(target_s3_args) %in% names(c(formals(aws.s3::get_bucket_df), formals(aws.s3::s3HTTP)))]
-                            rgs$file <- req$content
+                            rgs$what <- req$content
                             rgs$object <- fname
                             s3_up_ok <- tryCatch(
                                 aws_fun(aws.s3::put_object, c(rgs, list(multipart = TRUE))), error = function(e) conditionMessage(e)) ## TRUE on success, error message otherwise
