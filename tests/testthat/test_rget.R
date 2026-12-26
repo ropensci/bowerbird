@@ -127,3 +127,43 @@ test_that("env vars are substituted correctly on non-windows", {
     expect_identical(use_secret(c("bilbobaggins", "FrodoBaggins", "frodobaggins", "", NA_character_)), c("bilbobaggins", "ABC123", "frodobaggins", "", NA_character_)) ## multiple
     Sys.unsetenv("FrodoBaggins")
 })
+
+test_that("rget uploads downloaded bytes to s3 target via what", {
+    payload <- charToRaw("hello s3")
+    captured <- NULL
+    mock_s3HTTP <- function() {
+        captured <<- list(verb = verb, bucket = bucket, path = path, request_body = request_body)
+        list()
+    }
+    formals(mock_s3HTTP) <- formals(aws.s3::s3HTTP)
+    testthat::local_mocked_bindings(
+        curl_fetch_memory = function(url, handle = curl::new_handle()) {
+            list(url = url, status_code = 200L, headers = raw(), content = payload)
+        },
+        .package = "curl"
+    )
+    testthat::local_mocked_bindings(
+        bucketlist = function(...) data.frame(Bucket = "testbucket", stringsAsFactors = FALSE),
+        get_bucket_df = function(...) data.frame(Key = character(), LastModified = character(), stringsAsFactors = FALSE),
+        s3HTTP = mock_s3HTTP,
+        .package = "aws.s3"
+    )
+    out <- capture.output(
+        res <- bb_rget(
+            "https://example.com/data/test.nc",
+            force_local_filename = "test.nc",
+            use_url_directory = FALSE,
+            verbose = TRUE,
+            show_progress = FALSE,
+            target_s3_args = list(bucket = "testbucket", base_url = "s3.example.com", region = "")
+        )
+    )
+    expect_true(res$ok)
+    expect_true(res$files[[1]]$was_downloaded)
+    expect_false(any(grepl("ERROR:", out)))
+    expect_true(any(grepl("done\\.", out)))
+    expect_identical(captured$verb, "PUT")
+    expect_identical(captured$bucket, "testbucket")
+    expect_identical(captured$path, "/test.nc")
+    expect_identical(captured$request_body, payload)
+})
